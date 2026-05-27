@@ -1,0 +1,67 @@
+apiVersion: apps/v1 
+# ensures backward compability, tells kubernetes which version of the API it will use.
+kind: Deployment
+metadata:
+  name: pucpr-assignment-deployment
+  labels:
+    app: infrastructure-hub
+#
+# specifications! 
+spec:
+  replicas: 1 # kub: how many clones will run simultaneously
+  selector: # kub: hey! look for containers with the name: infrastructure-hub and manage them
+    matchLabels:
+      app: infrastructure-hub
+  template:
+    metadata:
+      labels:
+        app: infrastructure-hub
+    spec:
+      containers: # containers cant run naked, they are wrapped in a logical shell called POD
+      # by setting all services on the same POD, they can talk using localhost
+        # --- TEST 2: THE POSTGRESQL DATABASE CONTAINER ---
+        - name: database-server
+          image: postgres:16-alpine
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: "laboratorio"
+            - name: POSTGRES_USER
+              value: "postgres"
+            - name: POSTGRES_PASSWORD
+              value: "pucpr123"
+          # Self-Healing Monitoring Configuration
+          livenessProbe: # where kubernetes will ping the POSTGRES DB with the command below
+            exec:
+              command: ["pg_isready", "-U", "postgres"]
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          # if the DB responds everything is fine!
+
+        # --- TEST 3: THE MQTT BROKER ---
+        - name: mqtt-broker
+          image: eclipse-mosquitto:latest
+          ports:
+            - containerPort: 1883
+
+        # --- ITEM 12: THE GROUP'S FLASK API (POSTMAN TARGET) ---
+        - name: flask-telemetry-api
+          image: python:3.12-alpine
+          command: ["sh", "-c", "pip install flask && python -c \"
+            from flask import Flask, jsonify;
+            app = Flask(__name__);
+            @app.route('/api/sensor', methods=['POST'])
+            def data(): return jsonify({'status': 'sucesso'}), 201;
+            app.run(host='0.0.0.0', port=8080)
+            \""]
+          ports:
+            - containerPort: 8080
+          # This container waits until it passes readiness before accepting traffic
+          readinessProbe: # says to the container: are you ready to recieve data?
+            httpGet:
+              path: /api/sensor
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            # if yes then sets the path (route) to /api/sensor and the port to 8080

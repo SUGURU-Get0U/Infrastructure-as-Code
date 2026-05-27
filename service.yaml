@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: infrastructure-external-routing
+spec:
+  type: NodePort
+  selector:
+    app: infrastructure-hub
+  ports:
+    ## DBEAVER --> POSTGRES via 67
+    - name: postgres-port
+      port: 5432 # port for any other contianer in kubernetes!
+      targetPort: 5432 # Port that the aplication (Postgres) is listening on
+      nodePort: 30432 # DBeaver connects to IP_VM:30432
+      # port exposed to physical network
+
+      ## POSTMAN --> FLASK API via HTTP
+    - name: api-port
+      port: 8080
+      targetPort: 8080
+      nodePort: 30080 # Postman connects to IP:30080
